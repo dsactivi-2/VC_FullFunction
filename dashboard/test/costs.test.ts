@@ -133,9 +133,9 @@ test('Budget: Läufe ohne gespeicherten Wert ergeben „kein Wert“, nicht 0', 
   assert.equal(b.partial, true);
 });
 
-test('Alle Kosten-Schlüssel stehen in airtable/schema.md', async () => {
+test('Alle Kosten-Schlüssel stehen im lokalen Dashboard-Vertrag', async () => {
   const { readFileSync } = await import('node:fs');
-  const schema = readFileSync(new URL('../../airtable/schema.md', import.meta.url), 'utf-8');
+  const schema = readFileSync(new URL('../cost-config.md', import.meta.url), 'utf-8');
   for (const key of COST_CONFIG_KEYS) assert.match(schema, new RegExp(`\\| ${key} \\|`), key);
 });
 
