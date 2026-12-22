@@ -1,0 +1,11 @@
+node_modules/
+.venv/
+__pycache__/
+.pytest_cache/
+.wrangler/
+.env*
+.dev.vars*
+*.log
+playwright-report/
+test-results/
+worker-configuration.d.ts

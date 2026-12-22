@@ -1,0 +1,28 @@
+{
+  "name": "stepsales-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "StepSales Kommandozentrale, Stufe 1: liest nur Airtable (ADR-0019, Issue #63)",
+  "scripts": {
+    "dev": "wrangler dev --ip 127.0.0.1 --local-upstream localhost --var DEV_NO_AUTH:true --var AIRTABLE_API_URL:http://127.0.0.1:8799",
+    "mock": "node dev/mock-airtable.mjs",
+    "test": "node --test \"test/*.test.ts\"",
+    "typecheck": "wrangler types && tsc --noEmit",
+    "check": "npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "jose": "6.2.18"
+  },
+  "devDependencies": {
+    "luxon": "3.7.2",
+    "typescript": "7.0.2",
+    "wrangler": "4.173.1"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "overrides": {
+    "ws": "8.23.0"
+  }
+}

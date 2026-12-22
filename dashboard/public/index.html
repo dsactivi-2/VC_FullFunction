@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="light dark">
+  <title>Voice Control – lokale Demo</title>
+  <script src="/boot.js"></script>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1 data-i18n="app.title">StepSales Kommandozentrale</h1>
+      <p class="sub" data-i18n="app.sub">Stufe 1 · Quelle: Airtable</p>
+    </div>
+    <div class="top-meta">
+      <span id="data-age" class="muted" aria-live="polite"></span>
+      <span id="viewer" class="muted"></span>
+    </div>
+  </header>
+
+  <nav class="pages" data-i18n-aria="nav.label">
+    <a href="#overview" data-page="overview" data-i18n="nav.overview">Übersicht</a>
+    <a href="#campaigns" data-page="campaigns" data-i18n="nav.campaigns">Kampagnen</a>
+    <a href="#leads" data-page="leads" data-i18n="nav.leads">Leads</a>
+    <a href="#calls" data-page="calls" data-i18n="nav.calls">Gespräche</a>
+    <a href="#scraping" data-page="scraping" data-i18n="nav.scraping">Scraping</a>
+    <a href="#alerts" data-page="alerts" data-i18n="nav.alerts">Fehler und Alerts</a>
+    <a href="#jobgroups" data-page="jobgroups" data-i18n="nav.jobgroups">Berufsgruppen</a>
+  </nav>
+
+  <div class="filters" role="group" data-i18n-aria="filter.group">
+    <fieldset class="segmented">
+      <legend class="visually-hidden" data-i18n="filter.records">Datensätze</legend>
+      <label><input type="radio" name="scope" value="all" checked><span data-i18n="filter.all">Alle</span></label>
+      <label><input type="radio" name="scope" value="real"><span data-i18n="filter.real">Echtdaten</span></label>
+      <label><input type="radio" name="scope" value="test"><span data-i18n="filter.test">Testdaten</span></label>
+    </fieldset>
+    <button type="button" id="refresh" class="button" data-i18n="filter.refresh">Aktualisieren</button>
+    <span class="spacer"></span>
+    <label class="select">
+      <span class="visually-hidden" data-i18n="filter.language">Sprache</span>
+      <select id="lang">
+        <option value="de" lang="de">Deutsch</option>
+        <option value="en" lang="en">English</option>
+        <option value="bs" lang="bs">Bosanski</option>
+      </select>
+    </label>
+    <button type="button" id="theme" class="button"></button>
+  </div>
+
+  <div id="banners" class="banners" aria-live="assertive"></div>
+
+  <section class="card" id="control-card" hidden>
+      <h2 data-i18n="control.title">Steuerung</h2>
+      <p class="card-sub" data-i18n="control.sub">Jede Änderung fragt nach und steht im Fehler-Log.</p>
+      <div id="control" class="control"></div>
+    </section>
+
+  <main id="content" hidden>
+    <section class="card">
+      <h2 data-i18n="live.title">Systeme live</h2>
+      <div class="grid-3" id="live"></div>
+    </section>
+
+    <section class="tiles">
+      <article class="tile" id="tile-mode">
+        <h2 data-i18n="mode.title">Wählbetrieb laut Config</h2>
+        <p class="value"><span id="mode-badge" class="badge"></span></p>
+        <p class="note" id="mode-reason"></p>
+      </article>
+      <article class="tile">
+        <h2 data-i18n="lines.title">Leitungen</h2>
+        <p class="value"><span id="lines-busy">–</span> <span class="unit" id="lines-of"></span></p>
+        <div class="meter" role="img" id="lines-meter" aria-label=""><div class="meter-fill" id="lines-fill"></div></div>
+        <p class="note" id="lines-note"></p>
+      </article>
+      <article class="tile">
+        <h2 data-i18n="calls.today">Anrufe heute</h2>
+        <p class="value" id="calls-today">–</p>
+        <p class="note" id="calls-today-note"></p>
+      </article>
+      <article class="tile">
+        <h2 data-i18n="rate.answered">Abgehoben heute</h2>
+        <p class="value" id="answer-rate">–</p>
+        <p class="note" id="answer-rate-note"></p>
+      </article>
+      <article class="tile">
+        <h2 data-i18n="rate.failed">Fehlgeschlagen heute</h2>
+        <p class="value" id="fail-rate">–</p>
+        <p class="note" id="fail-rate-note"></p>
+      </article>
+      <article class="tile">
+        <h2 data-i18n="errors.open">Offene Fehler</h2>
+        <p class="value" id="errors-open">–</p>
+        <p class="note" id="errors-open-note"></p>
+      </article>
+    </section>
+
+    <section class="grid-2">
+      <article class="card">
+        <h2 data-i18n="days.title">Anrufe je Tag</h2>
+        <p class="card-sub" data-i18n="days.sub">Letzte 7 Tage, alle Anrufversuche</p>
+        <div class="chart" id="chart-days"></div>
+        <details class="table-view">
+          <summary data-i18n="days.table">Zahlen als Tabelle</summary>
+          <table>
+            <thead><tr>
+              <th data-i18n="days.col.day">Tag</th>
+              <th class="num" data-i18n="days.col.calls">Anrufe</th>
+              <th class="num" data-i18n="days.col.answered">Abgehoben</th>
+              <th class="num" data-i18n="days.col.failed">Fehlgeschlagen</th>
+            </tr></thead>
+            <tbody id="table-days"></tbody>
+          </table>
+        </details>
+      </article>
+      <article class="card">
+        <h2 data-i18n="outcomes.title">Ergebnisse</h2>
+        <p class="card-sub" id="outcomes-sub"></p>
+        <div id="outcomes" class="hbars"></div>
+      </article>
+    </section>
+
+    <section class="card">
+      <h2 data-i18n="queue.title">Warteliste</h2>
+      <p class="card-sub" id="queue-sub"></p>
+      <div class="tiles tiles-inner" id="queue"></div>
+    </section>
+
+    <section class="card">
+      <h2><span data-i18n="inreview.title">Leads in Prüfung</span> <span class="count" id="inreview-count"></span></h2>
+      <p class="card-sub"><span data-i18n="inreview.sub">Die Regeln lassen diese Leads nicht allein durch. Freigeben oder ablehnen: hier oder im Airtable-Interface.</span> <a id="inreview-link" target="_blank" rel="noopener noreferrer" data-i18n="inreview.link" hidden>Seite „Leads in Prüfung“ in Airtable öffnen</a></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th data-i18n="inreview.col.company">Firma</th>
+            <th data-i18n="inreview.col.reason">Grund</th>
+            <th data-i18n="inreview.col.checked">Geprüft am</th>
+            <th data-i18n="inreview.col.decision">Entscheidung</th>
+          </tr></thead>
+          <tbody id="inreview"></tbody>
+        </table>
+      </div>
+      <p class="note" id="inreview-status" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="proposals-card" hidden>
+      <h2><span data-i18n="proposals.title">Vorschläge zu den Suchbegriffen</span> <span class="count" id="proposals-count"></span></h2>
+      <p class="card-sub"><span id="proposals-text"></span> <a href="#jobgroups" data-i18n="proposals.link">Zur Seite „Berufsgruppen“</a></p>
+      <p class="note" id="proposals-age"></p>
+    </section>
+
+    <section class="card">
+      <h2><span data-i18n="review.title">Prüfliste</span> <span class="count" id="review-count"></span></h2>
+      <p class="card-sub" data-i18n="review.sub">Gesperrte Leads mit Fehlernotiz. Hier muss ein Mensch entscheiden.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th data-i18n="review.col.company">Firma</th>
+            <th data-i18n="review.col.status">Status</th>
+            <th data-i18n="review.col.note">Fehlernotiz</th>
+            <th data-i18n="review.col.last">Letzter Versuch</th>
+            <th class="num" data-i18n="review.col.attempts">Versuche</th>
+          </tr></thead>
+          <tbody id="review"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="grid-3">
+      <article class="card">
+        <h2 data-i18n="offers.title">Angebote</h2>
+        <p class="card-sub" id="offers-sub"></p>
+        <table><tbody id="offers"></tbody></table>
+      </article>
+      <article class="card">
+        <h2 data-i18n="payments.title">Zahlungen</h2>
+        <p class="card-sub" id="payments-sub"></p>
+        <table><tbody id="payments"></tbody></table>
+      </article>
+      <article class="card">
+        <h2 data-i18n="onboarding.title">Nach der Zahlung</h2>
+        <p class="card-sub" data-i18n="onboarding.sub">Leads nach Status</p>
+        <table><tbody id="onboarding"></tbody></table>
+      </article>
+    </section>
+
+    <section class="card">
+      <h2 data-i18n="pipeline.title">Leads nach Status</h2>
+      <p class="card-sub" id="pipeline-sub"></p>
+      <div id="pipeline" class="hbars"></div>
+    </section>
+
+    <section class="card">
+      <h2><span data-i18n="log.title">Fehler-Log</span> <span class="count" id="errors-count"></span></h2>
+      <p class="card-sub" data-i18n="log.sub">Offene Einträge, neueste zuerst</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th data-i18n="log.col.time">Zeit</th>
+            <th data-i18n="log.col.level">Stufe</th>
+            <th data-i18n="log.col.source">Quelle</th>
+            <th data-i18n="log.col.workflow">Workflow</th>
+            <th data-i18n="log.col.message">Meldung</th>
+            <th data-i18n="log.col.alert">Alert</th>
+          </tr></thead>
+          <tbody id="errors"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Seiten je Bereich (#222). Immer nur eine ist sichtbar; die Übersicht oben bleibt, wie sie war. -->
+  <main id="page-campaigns" hidden>
+    <section class="card">
+      <h2><span data-i18n="camp.title">Kampagnen</span> <span class="count" id="camp-count"></span></h2>
+      <p class="card-sub" id="camp-sub"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th data-i18n="camp.col.campaign">Kampagne</th>
+            <th data-i18n="camp.col.state">Zustand</th>
+            <th data-i18n="camp.col.period">Zeitraum</th>
+            <th class="num" data-i18n="camp.col.leads">Leads</th>
+            <th class="num" data-i18n="camp.col.calls">Anrufe</th>
+            <th class="num" data-i18n="camp.col.answered">Abgehoben</th>
+            <th class="num" data-i18n="camp.col.offers">Angebote</th>
+            <th class="num" data-i18n="camp.col.payments">Zahlungen</th>
+          </tr></thead>
+          <tbody id="camp-rows"></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="grid-2" id="camp-cards"></section>
+    <section class="card">
+      <h2 data-i18n="budget.title">Kosten und Budget im Monat</h2>
+      <p class="card-sub" id="budget-sub"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th data-i18n="budget.col.provider">Anbieter</th>
+            <th class="num" data-i18n="budget.col.used">Verbrauch</th>
+            <th class="num" data-i18n="budget.col.budget">Budget</th>
+            <th class="num" data-i18n="budget.col.percent">Anteil</th>
+            <th data-i18n="budget.col.level">Stufe</th>
+            <th data-i18n="budget.col.source">Quelle</th>
+          </tr></thead>
+          <tbody id="budget-rows"></tbody>
+        </table>
+      </div>
+      <p class="note" data-i18n="budget.note">Gemessen: steht so in Airtable (Quell-Läufe). Gerechnet: Gesprächsdauer × Preis je Minute aus Config, Stripe-Gebühr aus Config × bezahlte Zahlungen. Ohne Preis oder Budget in Config steht ein Strich. Das Budget zählt alle Daten, auch Testdaten.</p>
+    </section>
+    <p class="page-note" data-i18n="camp.note">Anrufe, Angebote und Zahlungen zählen über die ganze Laufzeit. Eine Zahlung gehört zur Kampagne ihres Angebots. Das Tageslimit zählt alle Anrufe des Tages, auch Testdaten. Ob eine Kampagne einen gültigen Leitfaden hat, prüft nur der Dispatcher.</p>
+  </main>
+
+  <main id="page-leads" hidden>
+    <section class="card">
+      <h2><span data-i18n="leads.title">Leads</span> <span class="count" id="leads-count"></span></h2>
+      <p class="card-sub" id="leads-sub"></p>
+      <div class="filters filters-inner" role="search">
+        <label class="field">
+          <span class="visually-hidden" data-i18n="leads.search">Firma suchen</span>
+          <input type="search" id="leads-q" maxlength="80" autocomplete="off" spellcheck="false" data-i18n-placeholder="leads.search">
+        </label>
+        <label class="select">
+          <span class="visually-hidden" data-i18n="leads.status">Status</span>
+          <select id="leads-status"></select>
+        </label>
+        <label class="select">
+          <span class="visually-hidden" data-i18n="leads.campaign">Kampagne</span>
+          <select id="leads-campaign"></select>
+        </label>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th data-i18n="leads.col.company">Firma</th>
+            <th data-i18n="leads.col.status">Status</th>
+            <th data-i18n="leads.col.campaign">Kampagne</th>
+            <th data-i18n="leads.col.dial">Wählen</th>
+            <th class="num" data-i18n="leads.col.attempts">Versuche</th>
+            <th data-i18n="leads.col.last">Letzter Versuch</th>
+            <th data-i18n="leads.col.next">Nächster Versuch</th>
+          </tr></thead>
+          <tbody id="leads-rows"></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="card" id="lead-detail" hidden>
+      <h2><span data-i18n="history.title">Historie</span> <span class="count" id="history-name"></span></h2>
+      <p class="card-sub" id="history-sub"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th data-i18n="history.col.time">Zeit</th>
+            <th data-i18n="history.col.type">Art</th>
+            <th data-i18n="history.col.outcome">Ergebnis</th>
+            <th class="num" data-i18n="history.col.duration">Dauer</th>
+            <th data-i18n="history.col.agent">Agent</th>
+            <th data-i18n="history.col.campaign">Kampagne</th>
+          </tr></thead>
+          <tbody id="history-calls"></tbody>
+        </table>
+      </div>
+      <div class="grid-2 history-money">
+        <div>
+          <h3 data-i18n="offers.title">Angebote</h3>
+          <table class="kv"><tbody id="history-offers"></tbody></table>
+        </div>
+        <div>
+          <h3 data-i18n="payments.title">Zahlungen</h3>
+          <table class="kv"><tbody id="history-payments"></tbody></table>
+        </div>
+      </div>
+      <p class="history-actions"><button type="button" id="history-close" class="button" data-i18n="history.close">Historie schließen</button></p>
+    </section>
+    <p class="page-note" data-i18n="leads.note">Die Historie zeigt Eckdaten der Anrufe, keine Gesprächsinhalte und keine Kontaktdaten. Leads in Prüfung stehen auf der Übersicht.</p>
+  </main>
+
+  <main id="page-calls" hidden>
+    <section class="card">
+      <h2><span data-i18n="calls.title">Gespräche</span> <span class="count" id="calls-count"></span></h2>
+      <p class="card-sub" id="calls-sub"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th data-i18n="history.col.time">Zeit</th>
+            <th data-i18n="calls.col.company">Firma</th>
+            <th data-i18n="history.col.type">Art</th>
+            <th data-i18n="history.col.outcome">Ergebnis</th>
+            <th class="num" data-i18n="history.col.duration">Dauer</th>
+            <th data-i18n="history.col.agent">Agent</th>
+            <th data-i18n="history.col.campaign">Kampagne</th>
+            <th data-i18n="calls.col.transcript">Transkript</th>
+          </tr></thead>
+          <tbody id="calls-rows"></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="card" id="call-transcript" hidden>
+      <h2><span data-i18n="transcript.title">Transkript</span> <span class="count" id="transcript-name"></span></h2>
+      <p class="card-sub" id="transcript-sub"></p>
+      <ol class="turns" id="transcript-items"></ol>
+      <p class="history-actions"><button type="button" id="transcript-close" class="button" data-i18n="transcript.close">Transkript schließen</button></p>
+    </section>
+    <p class="page-note" data-i18n="calls.note">Transkripte enthalten Gesprächsinhalte und personenbezogene Daten. Nur für die Arbeit am Gespräch lesen, nicht kopieren oder weitergeben. Jedes Öffnen wird protokolliert.</p>
+  </main>
+
+  <main id="page-scraping" hidden>
+    <section class="card">
+      <h2 data-i18n="scrape.title">Scraping</h2>
+      <p class="card-sub" id="scrape-sub"></p>
+      <div class="tiles tiles-inner" id="scrape-tiles"></div>
+    </section>
+    <section class="card">
+      <h2 data-i18n="scrape.sources">Nach Quelle</h2>
+      <p class="card-sub" id="scrape-sources-sub"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th data-i18n="scrape.col.source">Quelle</th>
+            <th class="num" data-i18n="scrape.col.runs">Läufe</th>
+            <th class="num" data-i18n="scrape.col.failed">Fehlgeschlagen</th>
+            <th class="num" data-i18n="scrape.col.read">Anzeigen gelesen</th>
+            <th class="num" data-i18n="scrape.col.valid">Anzeigen gültig</th>
+            <th class="num" data-i18n="scrape.col.cost">Kosten</th>
+            <th class="num" data-i18n="scrape.col.credits">Credits</th>
+          </tr></thead>
+          <tbody id="scrape-sources"></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="card">
+      <h2><span data-i18n="rules.title">Regeln und Grenzen</span> <span class="count" id="rules-count"></span></h2>
+      <p class="card-sub" data-i18n="rules.sub">Lead-Regeln aus Airtable. „Scraping an“ startet nichts von selbst.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th data-i18n="rules.col.rule">Regel</th>
+            <th data-i18n="rules.col.campaign">Kampagne</th>
+            <th data-i18n="rules.col.scraping">Scraping</th>
+            <th data-i18n="rules.col.supplier">Lieferant</th>
+            <th data-i18n="rules.col.sources">Quellen</th>
+            <th data-i18n="rules.col.age">Alter der Anzeige</th>
+            <th class="num" data-i18n="rules.col.limit">Limit je Lauf</th>
+            <th class="num" data-i18n="rules.col.capRun">Deckel je Lauf</th>
+            <th class="num" data-i18n="rules.col.capMonth">Deckel je Monat</th>
+            <th data-i18n="rules.col.schedule">Zeitplan</th>
+          </tr></thead>
+          <tbody id="rules-rows"></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="card">
+      <h2><span data-i18n="runs.title">Läufe</span> <span class="count" id="runs-count"></span></h2>
+      <p class="card-sub" id="runs-sub"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th data-i18n="runs.col.started">Gestartet</th>
+            <th data-i18n="runs.col.source">Quelle</th>
+            <th data-i18n="runs.col.status">Status</th>
+            <th class="num" data-i18n="runs.col.available">Vorhanden</th>
+            <th class="num" data-i18n="runs.col.read">Gelesen</th>
+            <th class="num" data-i18n="runs.col.valid">Gültig</th>
+            <th class="num" data-i18n="runs.col.cost">Kosten</th>
+            <th class="num" data-i18n="runs.col.cap">Deckel</th>
+            <th class="num" data-i18n="runs.col.credits">Credits</th>
+            <th data-i18n="runs.col.campaign">Kampagne, Topf</th>
+            <th data-i18n="runs.col.error">Fehler</th>
+          </tr></thead>
+          <tbody id="runs-rows"></tbody>
+        </table>
+      </div>
+    </section>
+    <p class="page-note" data-i18n="scrape.note">Ein Strich heißt: Der Lauf hat den Wert nicht gespeichert. Den Monatsverbrauch bei Apify zeigt die Karte „Systeme live“ auf der Übersicht. Welche Regel ihren Monatsdeckel wie weit ausgeschöpft hat, lässt sich nicht zeigen: Ein Lauf ist mit der Kampagne verknüpft, nicht mit der Regel.</p>
+  </main>
+
+  <main id="page-alerts" hidden>
+    <section class="card">
+      <h2 data-i18n="alerts.title">Fehler und Alerts</h2>
+      <p class="card-sub" data-i18n="alerts.sub">Offene Einträge im Fehler-Log und ihr Alert-Stand</p>
+      <div class="tiles tiles-inner" id="alerts-tiles"></div>
+    </section>
+    <section class="grid-2">
+      <article class="card">
+        <h2 data-i18n="alerts.bySource">Offen nach Quelle</h2>
+        <div id="alerts-sources" class="hbars"></div>
+      </article>
+      <article class="card">
+        <h2 data-i18n="alerts.byWorkflow">Offen nach Workflow</h2>
+        <p class="card-sub" id="alerts-workflows-sub"></p>
+        <div id="alerts-workflows" class="hbars"></div>
+      </article>
+    </section>
+    <section class="card">
+      <h2><span data-i18n="alerts.openTitle">Offene Einträge</span> <span class="count" id="alerts-open-count"></span></h2>
+      <p class="card-sub" id="alerts-open-sub"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th data-i18n="log.col.time">Zeit</th>
+            <th data-i18n="log.col.level">Stufe</th>
+            <th data-i18n="log.col.source">Quelle</th>
+            <th data-i18n="log.col.workflow">Workflow</th>
+            <th data-i18n="log.col.message">Meldung</th>
+            <th data-i18n="log.col.alert">Alert</th>
+          </tr></thead>
+          <tbody id="alerts-open"></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="card">
+      <h2><span data-i18n="alerts.resolvedTitle">Erledigt</span> <span class="count" id="alerts-resolved-count"></span></h2>
+      <p class="card-sub" id="alerts-resolved-sub"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th data-i18n="log.col.time">Zeit</th>
+            <th data-i18n="log.col.level">Stufe</th>
+            <th data-i18n="log.col.source">Quelle</th>
+            <th data-i18n="log.col.workflow">Workflow</th>
+            <th data-i18n="log.col.message">Meldung</th>
+            <th data-i18n="log.col.alert">Alert</th>
+          </tr></thead>
+          <tbody id="alerts-resolved"></tbody>
+        </table>
+      </div>
+    </section>
+    <p class="page-note" data-i18n="alerts.note">Einen Alert schickt der n8n-Workflow „Alert“ für offene Einträge der Stufen Fehler und Kritisch. Erledigt wird ein Eintrag in Airtable.</p>
+  </main>
+
+  <main id="page-jobgroups" hidden>
+    <section class="card">
+      <h2 data-i18n="jobs.title">Berufsgruppen</h2>
+      <p class="card-sub" id="jobs-sub"></p>
+      <div class="tiles tiles-inner" id="jobs-tiles"></div>
+    </section>
+    <section class="card">
+      <h2 data-i18n="jobs.report">Letzter Monatsbericht</h2>
+      <p class="card-sub" id="jobs-report-sub"></p>
+      <table class="kv"><tbody id="jobs-report"></tbody></table>
+      <p class="report-text" id="jobs-report-text"></p>
+    </section>
+    <section class="card">
+      <h2><span data-i18n="jobs.openTitle">Offene Vorschläge</span> <span class="count" id="jobs-open-count"></span></h2>
+      <p class="card-sub" id="jobs-open-sub"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th data-i18n="jobs.col.term">Begriff</th>
+            <th data-i18n="jobs.col.kind">Art</th>
+            <th data-i18n="jobs.col.rule">Lead-Regel, Kampagne</th>
+            <th data-i18n="jobs.col.group">Berufsgruppe</th>
+            <th data-i18n="jobs.col.metrics">Kennzahlen</th>
+            <th data-i18n="jobs.col.reason">Begründung</th>
+            <th data-i18n="jobs.col.expires">Verfällt am</th>
+          </tr></thead>
+          <tbody id="jobs-open"></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="card">
+      <h2><span data-i18n="jobs.historyTitle">Verlauf</span> <span class="count" id="jobs-history-count"></span></h2>
+      <p class="card-sub" id="jobs-history-sub"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th data-i18n="jobs.col.term">Begriff</th>
+            <th data-i18n="jobs.col.kind">Art</th>
+            <th data-i18n="jobs.col.rule">Lead-Regel, Kampagne</th>
+            <th data-i18n="jobs.col.status">Status</th>
+            <th data-i18n="jobs.col.decided">Entschieden am</th>
+            <th data-i18n="jobs.col.implemented">Umgesetzt am</th>
+            <th data-i18n="jobs.col.expires">Verfällt am</th>
+          </tr></thead>
+          <tbody id="jobs-history"></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="card">
+      <h2 data-i18n="jobs.termsTitle">Aktive Suchbegriffe je Lead-Regel</h2>
+      <p class="card-sub" data-i18n="jobs.termsSub">Wirksam ist nur, was in der Lead-Regel steht. Ein Vorschlag ändert die Suche erst, wenn er umgesetzt ist.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th data-i18n="jobs.col.ruleOnly">Lead-Regel</th>
+            <th data-i18n="jobs.col.campaign">Kampagne</th>
+            <th class="num" data-i18n="jobs.col.count">Anzahl</th>
+            <th data-i18n="jobs.col.terms">Suchbegriffe</th>
+          </tr></thead>
+          <tbody id="jobs-terms"></tbody>
+        </table>
+      </div>
+    </section>
+    <p class="page-note" data-i18n="jobs.note">Diese Seite schreibt nichts. Angenommen und abgelehnt wird in Airtable; der Filter Echtdaten / Testdaten wirkt hier nicht, weil die Tabellen kein Feld „Testdaten“ haben. Lange Texte sind gekürzt, der ganze Text steht in Airtable.</p>
+  </main>
+
+  <footer class="foot">
+    <p data-i18n="foot.scope">Diese Ansicht zeigt nur, was in Airtable steht, und ändert nichts. Ob die n8n-Workflows aktiv sind und was in LiveKit gerade läuft, kommt mit Stufe 2.</p>
+    <p data-i18n="foot.answered">„Abgehoben“ heißt: Ein Mensch hat das Gespräch angenommen. Mailbox, nicht abgehoben und technische Fehler zählen nicht dazu. Quoten beziehen sich auf Anrufe mit Ergebnis.</p>
+  </footer>
+
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+  <script src="/i18n.js" defer></script>
+  <script src="/pages.js" defer></script>
+  <script src="/app.js" defer></script>
+</body>
+</html>
