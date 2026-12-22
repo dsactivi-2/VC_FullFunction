@@ -2,15 +2,28 @@
 // Der Worker läuft vor jeder Datei (run_worker_first): ohne gültiges
 // Access-Token gibt es weder Daten noch die Oberfläche.
 
-import { authenticate } from './access.ts';
+import { authenticate, type AccessEnv } from './access.ts';
 import { AirtableError, createClient, INTERFACE_PAGES, loadRaw, TABLES } from './airtable.ts';
 import { loadLive, resetLiveForTests, type LiveEnv } from './live.ts';
 import { hardLimitOf, LEAD_RULES_TABLE, parseControl, runControl } from './control.ts';
 import { isStaleReview, runReview } from './review.ts';
 import { buildSummary } from './summary.ts';
 import type { Lang, Raw, Scope } from './types.ts';
-import { handleOpenProposals, handlePage, resetPagesForTests, type PageSource } from './page-routes.ts';
+import { handleOpenProposals, handlePage, resetPagesForTests, type PageEnv, type PageSource } from './page-routes.ts';
 import { INFLIGHT_WAIT_MS, shareInflight } from './inflight.ts';
+
+// Wrangler models the config defaults as string literals. The entry point accepts
+// runtime overrides but deliberately forwards only the local fixture bindings.
+type AssetBinding = Pick<Env['ASSETS'], 'fetch'>;
+interface DemoBindings {
+  ASSETS: AssetBinding;
+  DEV_NO_AUTH?: string;
+  AIRTABLE_API_URL?: string;
+}
+interface HandlerEnv extends AccessEnv, PageEnv, LiveEnv {
+  ASSETS: AssetBinding;
+  AIRTABLE_WRITE_TOKEN?: string;
+}
 
 type KeyResolver = Parameters<typeof authenticate>[2];
 
@@ -59,7 +72,7 @@ const NO_ERROR: SourceError = { code: '', status: 0 };
 const LANGS: readonly Lang[] = ['de', 'en', 'bs'];
 
 /** Für page-routes.ts (#222): derselbe Grundstand und dieselbe Pause nach einem Fehler wie die Übersicht. */
-const pageSource = (env: Env, deps: Deps): PageSource => ({
+const pageSource = (env: HandlerEnv, deps: Deps): PageSource => ({
   raw: (now) => currentRaw(env, deps, now),
   pausedBy: (nowMs) => (nowMs < retryNotBefore ? lastError : null),
   // Der gemeldete Fehler gehört zur längsten laufenden Pause: Eine kürzere oder gleich lange Pause (zwei Abrufe
@@ -99,7 +112,7 @@ const log = (level: 'log' | 'error', data: Record<string, unknown>): void => con
 /** Die Zeit jetzt, in Millisekunden: für Sperren, die ab der Antwort von Airtable zählen. */
 const clock = (deps: Deps): number => (deps.now ?? (() => new Date()))().getTime();
 
-async function currentRaw(env: Env, deps: Deps, now: Date): Promise<{ raw: Raw | null; error: SourceError }> {
+async function currentRaw(env: HandlerEnv, deps: Deps, now: Date): Promise<{ raw: Raw | null; error: SourceError }> {
   type Result = { raw: Raw | null; error: SourceError };
   const ttlMs = Math.max(15, Number(env.CACHE_TTL_SECONDS) || 60) * 1000;
   const nowMs = now.getTime();
@@ -152,7 +165,7 @@ async function currentRaw(env: Env, deps: Deps, now: Date): Promise<{ raw: Raw |
   return shareInflight('raw', deps.inflightWaitMs ?? INFLIGHT_WAIT_MS, job, settled);
 }
 
-async function summary(request: Request, env: Env, deps: Deps, viewer: string): Promise<Response> {
+async function summary(request: Request, env: HandlerEnv, deps: Deps, viewer: string): Promise<Response> {
   if (!env.AIRTABLE_TOKEN || !env.AIRTABLE_BASE_ID) {
     return json({ source: { ok: false, stale: false, code: 'not_configured', status: 0 }, viewer }, 503);
   }
@@ -177,7 +190,7 @@ async function summary(request: Request, env: Env, deps: Deps, viewer: string): 
 }
 
 /** Auswahl für Voice Control: laufende oder pausierte Kampagnen und alle Lead-Regeln. Liest mit dem Lese-Token. */
-async function controlOptions(env: Env, deps: Deps): Promise<Response> {
+async function controlOptions(env: HandlerEnv, deps: Deps): Promise<Response> {
   if (!env.AIRTABLE_TOKEN || !env.AIRTABLE_BASE_ID) return json({ ok: false, code: 'not_configured' }, 503);
   // Dieselbe Sperre wie die Übersicht: nach einem 429 oder Fehler nicht erneut fragen.
   const nowMs = (deps.now ?? (() => new Date()))().getTime();
@@ -238,7 +251,7 @@ async function controlOptions(env: Env, deps: Deps): Promise<Response> {
  * auch bei einer fremden Seite mitgeschickt (CSRF). JSON erzwingt beim fremden Ursprung eine
  * Vorabanfrage, die der Worker nicht beantwortet.
  */
-async function control(request: Request, env: Env, deps: Deps, viewer: string): Promise<Response> {
+async function control(request: Request, env: HandlerEnv, deps: Deps, viewer: string): Promise<Response> {
   if (request.method !== 'POST') {
     return respond('Nur POST.', { status: 405, headers: { Allow: 'POST', 'Content-Type': 'text/plain; charset=utf-8' } });
   }
@@ -256,7 +269,7 @@ async function control(request: Request, env: Env, deps: Deps, viewer: string): 
   const parsed = parseControl(body);
   if (typeof parsed === 'string') return json({ ok: false, code: parsed }, 400);
   const now = (deps.now ?? (() => new Date()))();
-  const writeEnv = env as unknown as Parameters<typeof runControl>[1];
+  const writeEnv = env;
   const doFetch = deps.fetchImpl ?? fetch;
   const result = parsed.action === 'review'
     ? await runReview(parsed, writeEnv, viewer, now, doFetch, deps.sleep)
@@ -285,7 +298,7 @@ export function defaultLang(env: { ALLOWED_EMAILS?: string }, email: string): La
   return 'de';
 }
 
-export async function handle(request: Request, env: Env, deps: Deps = {}): Promise<Response> {
+export async function handle(request: Request, env: HandlerEnv, deps: Deps = {}): Promise<Response> {
   const auth = await authenticate(request, env, deps.keyResolver);
   if (!auth.ok) {
     log('error', { message: 'access_denied', reason: auth.reason, path: new URL(request.url).pathname });
@@ -306,7 +319,7 @@ export async function handle(request: Request, env: Env, deps: Deps = {}): Promi
   if (pathname === '/api/live') {
     const ttlMs = Math.max(15, Number(env.CACHE_TTL_SECONDS) || 60) * 1000;
     const now = (deps.now ?? (() => new Date()))();
-    return json(await loadLive(env as unknown as LiveEnv, deps.fetchImpl ?? fetch, now, ttlMs));
+    return json(await loadLive(env, deps.fetchImpl ?? fetch, now, ttlMs));
   }
   if (pathname === '/api/me') return json({ email: auth.email, lang: defaultLang(env, auth.email) });
   // Zahl der offenen Vorschläge zu den Suchbegriffen für die Übersicht (#284): eigene Adresse, höchstens alle 3 Stunden gelesen.
@@ -333,9 +346,9 @@ export default {
       if (env.DEV_NO_AUTH !== 'true' || (host !== 'localhost' && host !== '127.0.0.1') || env.AIRTABLE_API_URL !== mock) {
         return respond('Nur lokale Offline-Demo.', { status: 503 });
       }
-      const local = { ASSETS: env.ASSETS, DEV_NO_AUTH: 'true', AIRTABLE_API_URL: mock,
+      const local: HandlerEnv = { ASSETS: env.ASSETS, DEV_NO_AUTH: 'true', AIRTABLE_API_URL: mock,
         AIRTABLE_BASE_ID: 'VC_LOCAL_FIXTURE', AIRTABLE_TOKEN: 'vc-local-placeholder',
-        AIRTABLE_WRITE_TOKEN: 'vc-local-placeholder' } as Env;
+        AIRTABLE_WRITE_TOKEN: 'vc-local-placeholder', CACHE_TTL_SECONDS: '60' };
       const fetchLocal: typeof fetch = async (input, init) => {
         const url = new URL(input instanceof Request ? input.url : String(input));
         if (url.origin !== mock) throw new Error('External requests are disabled in the snapshot');
@@ -347,4 +360,4 @@ export default {
       return respond('Interner Fehler.', { status: 500, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     }
   },
-} satisfies ExportedHandler<Env>;
+} satisfies ExportedHandler<DemoBindings>;

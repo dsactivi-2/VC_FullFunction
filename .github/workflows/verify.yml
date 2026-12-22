@@ -1,0 +1,115 @@
+name: Voice Control verification
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  dashboard:
+    name: Dashboard types and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: dashboard
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.24.0'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run check
+
+  references:
+    name: Python and n8n reference syntax
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.24.0'
+          package-manager-cache: false
+      - name: Parse Python and JavaScript without executing reference code
+        run: |
+          python3 - <<'PY'
+          import ast
+          import subprocess
+          from pathlib import Path
+
+          python = sorted(Path('agent/src').rglob('*.py'))
+          javascript = sorted(Path('n8n/workflows/src/lib').rglob('*.js'))
+          if not python or not javascript:
+              raise SystemExit('Expected both Python and JavaScript reference sources')
+          for path in python:
+              ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
+          for path in javascript:
+              subprocess.run(['node', '--check', str(path)], check=True)
+          print(f'Parsed {len(python)} Python and {len(javascript)} JavaScript files')
+          PY
+
+  npm-audit:
+    name: npm dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.24.0'
+          package-manager-cache: false
+      - name: Audit locked runtime and development dependencies
+        run: npm audit --package-lock-only --include=dev --audit-level=moderate --registry=https://registry.npmjs.org
+
+  secret-scan:
+    name: Gitleaks history scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Scan reachable history with redacted output
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          curl --fail --silent --show-error --location --retry 2 --max-time 90 'https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz' --output "$tmp/tool.tar.gz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $tmp/tool.tar.gz" | sha256sum --check
+          tar -xzf "$tmp/tool.tar.gz" -C "$tmp" gitleaks
+          printf '%s\n' '[extend]' 'useDefault = true' > "$tmp/gitleaks.toml"
+          "$tmp/gitleaks" git --config "$tmp/gitleaks.toml" --log-opts='--all' --redact=100 --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path /dev/null .
+
+  workflow-lint:
+    name: GitHub Actions lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Validate workflow syntax and expressions
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          curl --fail --silent --show-error --location --retry 2 --max-time 90 'https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz' --output "$tmp/tool.tar.gz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $tmp/tool.tar.gz" | sha256sum --check
+          tar -xzf "$tmp/tool.tar.gz" -C "$tmp" actionlint
+          "$tmp/actionlint" -color
