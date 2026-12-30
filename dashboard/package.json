@@ -17,7 +17,7 @@
   "devDependencies": {
     "luxon": "3.7.2",
     "typescript": "7.1.2",
-    "wrangler": "4.173.1"
+    "wrangler": "4.177.0"
   },
   "engines": {
     "node": ">=22.18.0"
