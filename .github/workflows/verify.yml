@@ -12,7 +12,7 @@ permissions:
 jobs:
   dashboard:
     name: Dashboard types and tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 12
     defaults:
       run:
@@ -32,7 +32,7 @@ jobs:
 
   references:
     name: Python and n8n reference syntax
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -62,7 +62,7 @@ jobs:
 
   npm-audit:
     name: npm dependency audit
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 8
     defaults:
       run:
@@ -80,7 +80,7 @@ jobs:
 
   secret-scan:
     name: Gitleaks history scan
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -99,7 +99,7 @@ jobs:
 
   workflow-lint:
     name: GitHub Actions lint
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
