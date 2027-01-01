@@ -12,7 +12,7 @@ permissions:
 jobs:
   dashboard:
     name: Dashboard types and tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 12
     defaults:
       run:
@@ -32,7 +32,7 @@ jobs:
 
   references:
     name: Python and n8n reference syntax
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -62,7 +62,7 @@ jobs:
 
   npm-audit:
     name: npm dependency audit
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 8
     defaults:
       run:
@@ -80,7 +80,7 @@ jobs:
 
   secret-scan:
     name: Gitleaks history scan
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -99,7 +99,7 @@ jobs:
 
   workflow-lint:
     name: GitHub Actions lint
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -112,4 +112,7 @@ jobs:
           curl --fail --silent --show-error --location --retry 2 --max-time 90 'https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz' --output "$tmp/tool.tar.gz"
           echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $tmp/tool.tar.gz" | sha256sum --check
           tar -xzf "$tmp/tool.tar.gz" -C "$tmp" actionlint
+          # actionlint 1.7.12 kennt ubuntu-26.04 nicht. Nur als einziges Label im Checkout auf 24.04 abbilden;
+          # jede andere Form bleibt unbekannt und schlägt fehl. Zeile entfernen, sobald ein Release das Label kennt.
+          sed -i 's/^    runs-on: ubuntu-26\.04$/    runs-on: ubuntu-24.04/' .github/workflows/*.yml
           "$tmp/actionlint" -color

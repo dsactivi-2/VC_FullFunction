@@ -2,12 +2,5 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended"
-  ],
-  "packageRules": [
-    {
-      "description": "GitHub-hosted Runner ubuntu-26.04 existiert noch nicht (actionlint-Label-Liste); 24.04 ist das aktuell höchste verfügbare Label. Erst umstellen, wenn GitHub ubuntu-26.04 offiziell ausrollt (PR #11 geschlossen).",
-      "matchPackageNames": ["ubuntu"],
-      "allowedVersions": "24.04"
-    }
   ]
 }

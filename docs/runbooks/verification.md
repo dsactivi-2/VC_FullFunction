@@ -16,7 +16,7 @@ Die GitHub-Actions sind auf verifizierte Upstream-Commits gepinnt. Gitleaks und 
 
 Im Ordner dashboard: npm ci --ignore-scripts --no-audit --no-fund, dann npm run check. Wrangler-Typgenerierung kann einen lokalen Loopback-Port benötigen. Sie startet keinen öffentlichen Worker. Tests für den Standard-Worker ersetzen fetch und prüfen Sperre, lokale Demo und den Weiterleitungsfehler ohne Providerzugriff.
 
-Mit Gitleaks 8.30.1: gitleaks git --log-opts='--all' --redact=100 --ignore-gitleaks-allow --gitleaks-ignore-path /dev/null . prüft vorhandene Commits; gitleaks dir mit den gleichen Redaktions-/Ignore-Optionen prüft neue, noch nicht versionierte Dateien. actionlint 1.7.12 im Repo-Wurzelordner prüft die Workflow-Datei.
+Mit Gitleaks 8.30.1: gitleaks git --log-opts='--all' --redact=100 --ignore-gitleaks-allow --gitleaks-ignore-path /dev/null . prüft vorhandene Commits; gitleaks dir mit den gleichen Redaktions-/Ignore-Optionen prüft neue, noch nicht versionierte Dateien. actionlint 1.7.12 im Repo-Wurzelordner prüft die Workflow-Datei. Lokal meldet es ubuntu-26.04 als unbekannt; der CI-Job bildet das Label vorher nur im Checkout und nur als einziges Label auf ubuntu-24.04 ab.
 
 ## pip-audit: bewusst nicht aktiv
 
